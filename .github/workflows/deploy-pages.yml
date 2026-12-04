@@ -2,7 +2,8 @@ name: Deploy to GitHub Pages
 
 on:
   push:
-    branches: [ dev-ts ]   # ← Only trigger on pushes to dev-ts
+    branches: [ dev-ts, master ]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -43,24 +44,39 @@ jobs:
       - name: Build site
         run: ./dist-offline.sh
 
-      # site/ has no index.html of its own (the app's entry point is
-      # circuitjs.html), so GitHub Pages 404s at the site root without this.
-      # Scoped to this workflow only — not added to ts/ or the other build
-      # scripts, which don't need it (dist.sh/dist-offline.sh deployments are
-      # placed under a path where the caller already knows to link straight
-      # to circuitjs.html, and the Electron app loads it directly by name).
-      - name: Add index.html redirect to circuitjs.html
+      # site/ has no index.html of its own (the app's entry points are
+      # circuitjs.html and mobile.html), so GitHub Pages 404s at the site root
+      # without this. It sends phones and tablets (a coarse pointer) to the touch
+      # UI and everything else to the desktop page, keeping the query string
+      # (?ctz=... links), unless ?choose is given. Scoped to this workflow only.
+      - name: Add index.html that picks mobile.html or circuitjs.html
         run: |
           cat > site/index.html <<'EOF'
           <!DOCTYPE html>
           <html>
           <head>
             <meta charset="UTF-8">
-            <meta http-equiv="refresh" content="0; url=circuitjs.html">
+            <meta name="viewport" content="width=device-width, initial-scale=1">
             <title>CircuitJS</title>
+            <script>
+              (function () {
+                var q = new URLSearchParams(location.search);
+                if (q.has("choose"))
+                  return;
+                var touch = window.matchMedia && matchMedia("(pointer: coarse)").matches;
+                location.replace((touch ? "mobile.html" : "circuitjs.html") + location.search + location.hash);
+              })();
+            </script>
+            <style>
+              body { font-family: -apple-system, Arial, sans-serif; margin: 40px 20px; text-align: center; }
+              a { display: block; margin: 16px auto; padding: 14px; max-width: 320px; border-radius: 12px;
+                  background: #0b63ce; color: #fff; text-decoration: none; font-size: 18px; }
+            </style>
           </head>
           <body>
-            <a href="circuitjs.html">CircuitJS</a>
+            <h1>CircuitJS</h1>
+            <a href="mobile.html">Mobile (touch)</a>
+            <a href="circuitjs.html">Desktop</a>
           </body>
           </html>
           EOF
